@@ -109,6 +109,15 @@ function cands(ch){const o=order(ch),r=[];o.forEach((_,k)=>{const rot=o.slice(k)
 const vInv=(ch,k)=>cands(ch).find(c=>c.k===k&&c.n[0]>=58&&c.n[0]<=69).n;
 function vSmooth(ch,prev){let best=null,bc=1e9;cands(ch).forEach(c=>{let s=0;const m=Math.min(c.n.length,prev.length);for(let i=0;i<m;i++)s+=Math.abs(c.n[i]-prev[i]);s+=2*Math.abs(c.n.length-prev.length)+.3*Math.abs(c.n.reduce((a,b)=>a+b)/c.n.length-66);if(s<bc){bc=s;best=c.n}});return best}
 const FING={1:[1],2:[1,5],3:[1,3,5],4:[1,2,3,5],5:[1,2,3,4,5]};
+/* Dedilhado calculado pelo tamanho dos intervalos: evita esticar a mão e polegar/mindinho em tecla preta quando dá */
+const BKY=[1,3,6,8,10];
+function fing(notes,hand){const n=notes.length;if(!n)return[];if(n===1)return[hand==='L'?5:1];
+ let best=null,bc=1e9;
+ for(let mask=1;mask<32;mask++){const F=[];for(let f=1;f<=5;f++)if(mask&(1<<(f-1)))F.push(f);if(F.length!==n)continue;
+  let c=0;for(let i=0;i<n-1;i++){const s=notes[i+1]-notes[i],d=Math.max(1,Math.round(s/2)),df=F[i+1]-F[i];c+=(df-d)*(df-d)}
+  F.forEach((f,i)=>{const fi=hand==='L'?6-f:f;if((fi===1||fi===5)&&BKY.includes(notes[i]%12))c+=.6});
+  c+=.01*F.reduce((a,b)=>a+b,0);if(c<bc){bc=c;best=F}}
+ return hand==='L'?best.map(f=>6-f):best}
 
 const W=26,H=130,BW=16,BH=76,WH={0:0,2:1,4:2,5:3,7:4,9:5,11:6};
 const wi=m=>(Math.floor(m/12)-3)*7+WH[m%12];
@@ -117,12 +126,12 @@ function kb(lh,rh,tp,mode,ch,sm){let s='',b='',mk2='';const R=sm?14:10,FS=sm?15:
  for(let m=36;m<=83;m++){const p=m%12;if(p in WH){const x=wi(m)*W;s+=`<rect x="${x}" y="0" width="${W}" height="${H}" rx="3" fill="var(--wk)" stroke="var(--line)"/>`;if(p===0)s+=`<text x="${x+W/2}" y="${H-5}" text-anchor="middle" font-size="9" fill="#6b7080">C${m/12-1}</text>`}else b+=`<rect x="${xc(m)-BW/2}" y="0" width="${BW}" height="${BH}" rx="2" fill="var(--bk)"/>`}
  const lab=(m,f)=>{if(mode==='d')return''+f;const n=ch.notes.find(x=>x.pc===m%12);return mode==='f'?(n?n.fn:'B'):nn(n?n.name:(ch.bass||ch.rootName))};
  const mark=(m,f,col)=>{const x=xc(m),y=(m%12 in WH)?H-36:BH-20,t=lab(m,f),fs=t.length>2?FS-5:FS;return(m%12===tp?`<rect x="${x-R-1}" y="${y-R-1}" width="${2*R+2}" height="${2*R+2}" rx="5" fill="${col}" stroke="var(--tn)" stroke-width="2.5"/>`:`<circle cx="${x}" cy="${y}" r="${R}" fill="${col}"/>`)+`<text x="${x}" y="${y+fs*.35}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#fff">${t}</text>`};
- const lf=({1:[5],2:[5,1],3:[5,3,1],4:[5,4,2,1],5:[5,4,3,2,1]})[lh.length]||[],rf=FING[rh.length]||[];
+ const lf=fing(lh,'L'),rf=fing(rh,'R');
  lh.forEach((m,i)=>mk2+=mark(m,lf[i],'var(--L)'));rh.forEach((m,i)=>mk2+=mark(m,rf[i],'var(--R)'));
  return`<svg viewBox="0 0 ${28*W} ${H+2}" style="display:block;width:100%${sm?';min-width:0':''}">${s}${b}${mk2}</svg>`}
 const oct=m=>Math.floor(m/12)-1;
 function info(ch,lh,rh){const nm=m=>{const n=ch.notes.find(x=>x.pc===m%12);return nn(n?n.name:(ch.bass||ch.rootName))+oct(m)};
- return`<span class="L">Esquerda</span>: ${lh.map(nm).join(' · ')} &nbsp; <span class="R">Direita</span>: ${rh.map(nm).join(' · ')}`}
+ return`<span class="L">Esquerda</span>: ${lh.map((m,i)=>nm(m)+' ('+(fing(lh,'L')[i]||'')+')').join(' · ')} &nbsp; <span class="R">Direita</span>: ${rh.map((m,i)=>nm(m)+' ('+(fing(rh,'R')[i]||'')+')').join(' · ')}`}
 
 function note(m,t,d,v){const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=440*Math.pow(2,(m-69)/12);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.015);g.gain.exponentialRampToValueAtTime(.0008,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d+.05)}
 function play(mode){if(!cur)return;ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.resume)ac.resume();const t=ac.currentTime+.02,{lh,rh}=cur;
@@ -266,7 +275,7 @@ const SAC=[['Meio-diminuto','m7(b5)','Com 7ª','Aparece como IIm7(♭5) nos tons
 ['Invertidos','7M','Com 7ª','Baixo na 3ª ou na 5ª cria linhas de baixo que andam por grau conjunto, como C – G/B – Am (baixo: Dó, Si, Lá).','i']];
 $('ss').innerHTML=SAC.map((x,i)=>`<div class="card"><b>${x[0]}</b><p class="leg" style="font-size:14px;margin:6px 0 10px">${x[3]}</p><button class="chip" data-g="${i}">Ver ${fmt('C'+x[1])} nas duas mãos</button></div>`).join('');
 $('ss').onclick=e=>{const g=e.target.dataset.g;if(g!==undefined){const x=SAC[+g];S.root='C';S.cls=x[2];S.suf=x[1];S.tab=x[4]||'d';S.req=null;setCh()}};
-const LER=[['<span class="L">●</span> Marca verde','Nota da mão esquerda. Em geral é o baixo: a tônica do acorde (ou a nota depois da barra, como o E de C/E).'],['<span class="R">●</span> Marca azul','Nota da mão direita: as notas do acorde, dentro de uma oitava, para a mão não se esticar.'],['<span style="color:var(--tn)">■</span> Quadrado','A tônica do acorde. As demais notas aparecem em círculo.'],['1 2 3 4 5 · Números','Dedos, nas duas mãos: 1 polegar, 2 indicador, 3 médio, 4 anelar e 5 mindinho. Na esquerda, o 5 fica na nota mais grave e o 1 na mais aguda.'],['Funções','No botão Funções, cada nota mostra o seu papel: T é a tônica, 3 a terça, 5 a quinta, 7 a sétima, e assim por diante.'],['Omitindo a quinta','Em acordes de 4 sons ou mais, a 5ª justa pesa pouco, e algumas posições a deixam de fora para a mão ficar confortável. A etiqueta avisa: sem 5ª.'],['Como as posições são montadas','A esquerda toca a tônica (sozinha, em oitavas, com a 5ª ou com a 7ª). A direita toca o acorde em todas as inversões: com a tônica, a 3ª, a 5ª ou a 7ª embaixo. Em acordes de 5 sons ou mais, a tônica fica só na esquerda e a direita toca as 4 notas restantes. Em acordes com barra (C/E), a esquerda toca a nota da barra.'],['Dica de ouro','O formato não muda: muda apenas o lugar das teclas. Guiando-se pela tônica, você leva qualquer posição para qualquer outro acorde.']];
+const LER=[['<span class="L">●</span> Marca verde','Nota da mão esquerda. Em geral é o baixo: a tônica do acorde (ou a nota depois da barra, como o E de C/E).'],['<span class="R">●</span> Marca azul','Nota da mão direita: as notas do acorde, dentro de uma oitava, para a mão não se esticar.'],['<span style="color:var(--tn)">■</span> Quadrado','A tônica do acorde. As demais notas aparecem em círculo.'],['1 2 3 4 5 · Números','Dedos, nas duas mãos: 1 polegar, 2 indicador, 3 médio, 4 anelar e 5 mindinho. Na esquerda, o 5 fica na nota mais grave e o 1 na mais aguda. O app escolhe os dedos pelo tamanho dos intervalos entre as notas: quanto maior o salto, mais dedos de distância, e evita polegar e mindinho em tecla preta quando dá. Entre parênteses, nos textos, vai o dedo de cada nota.'],['Funções','No botão Funções, cada nota mostra o seu papel: T é a tônica, 3 a terça, 5 a quinta, 7 a sétima, e assim por diante.'],['Omitindo a quinta','Em acordes de 4 sons ou mais, a 5ª justa pesa pouco, e algumas posições a deixam de fora para a mão ficar confortável. A etiqueta avisa: sem 5ª.'],['Como as posições são montadas','A esquerda toca a tônica (sozinha, em oitavas, com a 5ª ou com a 7ª). A direita toca o acorde em todas as inversões: com a tônica, a 3ª, a 5ª ou a 7ª embaixo. Em acordes de 5 sons ou mais, a tônica fica só na esquerda e a direita toca as 4 notas restantes. Em acordes com barra (C/E), a esquerda toca a nota da barra.'],['Dica de ouro','O formato não muda: muda apenas o lugar das teclas. Guiando-se pela tônica, você leva qualquer posição para qualquer outro acorde.']];
 $('sh').innerHTML=LER.map(x=>`<div class="card"><b>${x[0]}</b><p class="leg" style="font-size:14px;margin:6px 0 0">${x[1]}</p></div>`).join('');
 
 /* Criador */
